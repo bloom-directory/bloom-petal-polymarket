@@ -13,7 +13,33 @@ petal::route_file!(spec: petal::account_read_spec().caps(&["bloom:http", "bloom:
     };
     let creds = match load_creds(wallet) {
         Ok(creds) => creds,
-        Err(resp) => return resp,
+        Err(creds_err) => {
+            if !legacy_eoa {
+                let deposit = fundable_deposit_wallet_from_status(&status)
+                    .or_else(|| predict_deposit_wallet(owner).ok())
+                    .or_else(|| {
+                        status
+                            .get("deposit_wallet")
+                            .and_then(|v| v.get("address"))
+                            .and_then(serde_json::Value::as_str)
+                            .and_then(|s| s.parse().ok())
+                    });
+                if let Some(deposit) = deposit
+                    && let Ok(pusd_balance) =
+                        read_chain_erc20_balance(crate::polymarket::eip712::PUSD, deposit)
+                {
+                    return petal::read_json_value(
+                        &crate::account_views::unonboarded_buying_power_json(
+                            wallet,
+                            account.number(),
+                            deposit,
+                            pusd_balance,
+                        ),
+                    );
+                }
+            }
+            return creds_err;
+        }
     };
     let balance_allowance = match clob_l2_get_json(
         owner,

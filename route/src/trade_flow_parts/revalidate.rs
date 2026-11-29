@@ -14,9 +14,11 @@ pub fn revalidate_trade_draft(
     if let Err(e) = validate_wallet_name(wallet) {
         return error(-3, e.to_string());
     }
-    if !is_safe_segment(id) {
-        return error(-3, "invalid draft id");
-    }
+    let id = match crate::trade_flow_parts::storage::resolve_draft_id(wallet, id) {
+        Ok(resolved) => resolved,
+        Err(resp) => return resp,
+    };
+    let id = id.as_str();
     let req: TradeRevalidateRequest = match serde_json::from_slice(body) {
         Ok(req) => req,
         Err(e) => return error(-3, format!("revalidate JSON: {e}")),

@@ -196,6 +196,34 @@ pub fn revoke_builder_key(
     DispatchResponse::Write
 }
 
+pub fn unonboarded_buying_power_json(
+    wallet: &str,
+    account: u32,
+    deposit: Address,
+    pusd_balance: alloy::primitives::U256,
+) -> serde_json::Value {
+    let has_balance = !pusd_balance.is_zero();
+    let human = u64::try_from(pusd_balance)
+        .ok()
+        .map(crate::polymarket::order::format_micro);
+    serde_json::json!({
+        "wallet": wallet,
+        "onboarded": false,
+        "deposit_wallet": deposit.to_checksum(None),
+        "spendable": {
+            "asset": "pUSD",
+            "raw": pusd_balance.to_string(),
+            "human": human,
+            "source": "onchain_deposit_wallet",
+        },
+        "can_trade_now": false,
+        "credentials_read_only": false,
+        "funding_needed": !has_balance,
+        "next_required_action": format!("onboard/{wallet}/{account}/begin"),
+        "funding_options_ref": format!("account/{wallet}/{account}/funding_options.json"),
+    })
+}
+
 pub fn wallet_status(
     wallet: &str,
     account: &petal::WalletAccount,

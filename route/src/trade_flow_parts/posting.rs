@@ -21,9 +21,11 @@ pub fn post_trade_draft(
     if let Err(e) = validate_wallet_name(wallet) {
         return error(-3, e.to_string());
     }
-    if !is_safe_segment(id) {
-        return error(-3, "invalid draft id");
-    }
+    let id = match crate::trade_flow_parts::storage::resolve_draft_id(wallet, id) {
+        Ok(resolved) => resolved,
+        Err(resp) => return resp,
+    };
+    let id = id.as_str();
     if let Err(resp) = require_deposit_wallet_trading() {
         return resp;
     }

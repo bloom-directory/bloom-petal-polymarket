@@ -1726,4 +1726,56 @@ require_flag_above_usd = "2.05"
             .is_err()
         );
     }
+
+    #[test]
+    fn resolve_draft_id_supports_latest_and_rejects_empty_or_unsafe() {
+        use crate::trade_flow_parts::storage::resolve_draft_id_from_ids;
+
+        let ids = vec!["0001".to_string(), "0002".to_string(), "0010".to_string()];
+        assert_eq!(resolve_draft_id_from_ids("latest", &ids).unwrap(), "0010");
+        assert_eq!(resolve_draft_id_from_ids("0002", &ids).unwrap(), "0002");
+
+        let empty_err = resolve_draft_id_from_ids("latest", &[]).unwrap_err();
+        match empty_err {
+            DispatchResponse::Error { code, message } => {
+                assert_eq!(code, -1);
+                assert!(message.contains("draft not found"), "{message}");
+            }
+            other => panic!("expected error, got {other:?}"),
+        }
+
+        let bad_err = resolve_draft_id_from_ids("../etc", &ids).unwrap_err();
+        match bad_err {
+            DispatchResponse::Error { code, message } => {
+                assert_eq!(code, -3);
+                assert!(message.contains("invalid draft id"), "{message}");
+            }
+            other => panic!("expected error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn unonboarded_buying_power_reports_onchain_pusd_and_onboarding_step() {
+        use alloy::primitives::U256;
+        let deposit = Address::repeat_byte(0x42);
+
+        let funded = crate::account_views::unonboarded_buying_power_json(
+            "main",
+            0,
+            deposit,
+            U256::from(200_000_000u64),
+        );
+        assert_eq!(funded["onboarded"], false);
+        assert_eq!(funded["can_trade_now"], false);
+        assert_eq!(funded["funding_needed"], false);
+        assert_eq!(funded["spendable"]["asset"], "pUSD");
+        assert_eq!(funded["spendable"]["raw"], "200000000");
+        assert_eq!(funded["spendable"]["human"], "200");
+        assert_eq!(funded["next_required_action"], "onboard/main/0/begin");
+
+        let unfunded =
+            crate::account_views::unonboarded_buying_power_json("main", 0, deposit, U256::ZERO);
+        assert_eq!(unfunded["funding_needed"], true);
+        assert_eq!(unfunded["spendable"]["raw"], "0");
+    }
 }
