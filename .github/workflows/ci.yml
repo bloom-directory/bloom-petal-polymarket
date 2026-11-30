@@ -33,14 +33,15 @@ jobs:
       - name: Install wasm-tools
         run: cargo install wasm-tools --version 1.249.0 --locked
       - name: Install canonical Petal toolchain
-        run: cargo install --git https://github.com/bloom-directory/petal --rev 4fefa736df67fa1ee51aeaa0c749d2f11414257d --locked bloom-petal-cli
+        run: cargo install --git https://github.com/bloom-directory/petal --rev b3c4129c1d3421bb977c77854d0398b09eeda8fc --locked bloom-petal-cli
       - name: Build source package
         run: scripts/build.sh
       - name: Checkout Bloom CLI
         uses: actions/checkout@v6
         with:
           repository: bloom-directory/bloom
-          ref: 409a7a41d16e7ab2a6d1ac4828910513faa87c6b
+          # The versioned effects manifest requires the matching Machine parser.
+          ref: cd67f9cdec8f6e69bcaf8904e65291b18b2b459d
           path: bloom
           persist-credentials: false
       - name: Build key-free debug Bloom CLI for install smoke tests
