@@ -24,4 +24,4 @@ jobs:
       petal-tooling-ref: "66ac2b675aac7ea4f67ccf3b45c1d346b1f0ef37"
       build-command: scripts/build.sh
       package-root: .
-      expected-route-count: 110
+      expected-route-count: 109

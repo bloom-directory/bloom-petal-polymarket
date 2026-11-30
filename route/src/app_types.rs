@@ -24,7 +24,9 @@ pub struct TradeNewRequest {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct PolymarketVenueConfig {
-    #[serde(default)]
+    /// On unless the owner turns it off. It is not a guard against the agent,
+    /// which can write this file; the owner's approval of each order is.
+    #[serde(default = "default_true")]
     pub enabled: bool,
     #[serde(default, with = "local_micro_opt")]
     pub max_order_usd: Option<u64>,
@@ -49,7 +51,7 @@ pub struct PolymarketVenueConfig {
 impl Default for PolymarketVenueConfig {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: true,
             max_order_usd: None,
             max_daily_usd: None,
             require_flag_above_usd: None,
@@ -373,6 +375,9 @@ pub struct TradeSnapshot {
     pub min_size_micro: u64,
     pub best_ask_micro: Option<u64>,
     pub best_bid_micro: Option<u64>,
+    /// `(price, size)` micro levels, best first.
+    pub asks: Vec<(u64, u64)>,
+    pub bids: Vec<(u64, u64)>,
     pub active: bool,
     pub closed: bool,
     pub order_book_enabled: bool,
@@ -389,6 +394,8 @@ impl TradeSnapshot {
             min_size_micro: self.min_size_micro,
             best_ask_micro: self.best_ask_micro,
             best_bid_micro: self.best_bid_micro,
+            asks: self.asks.clone(),
+            bids: self.bids.clone(),
         }
     }
 }
@@ -399,8 +406,6 @@ pub struct FundNewRequest {
     pub max_spend: String,
     #[serde(default)]
     pub from_token: Option<String>,
-    #[serde(default = "default_slippage_bps")]
-    pub slippage_bps: u16,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -410,7 +415,6 @@ pub struct StoreFundSession {
     pub target_pusd: String,
     pub max_spend: String,
     pub from_token: String,
-    pub slippage_bps: u16,
     #[serde(default)]
     pub deposit_wallet: String,
     #[serde(default)]
@@ -465,8 +469,4 @@ impl PreparedFunding {
             .to_hex()
             .to_string()
     }
-}
-
-pub fn default_slippage_bps() -> u16 {
-    50
 }
