@@ -201,6 +201,7 @@ pub fn unonboarded_buying_power_json(
     account: u32,
     deposit: Address,
     pusd_balance: alloy::primitives::U256,
+    next_required_action: serde_json::Value,
 ) -> serde_json::Value {
     let has_balance = !pusd_balance.is_zero();
     let human = u64::try_from(pusd_balance)
@@ -219,9 +220,28 @@ pub fn unonboarded_buying_power_json(
         "can_trade_now": false,
         "credentials_read_only": false,
         "funding_needed": !has_balance,
-        "next_required_action": format!("onboard/{wallet}/{account}/begin"),
+        "next_required_action": next_required_action,
         "funding_options_ref": format!("account/{wallet}/{account}/funding_options.json"),
     })
+}
+
+/// The step `onboard/<wallet>/<account>/status.json` names for `status`.
+pub fn next_required_action(
+    status: &serde_json::Value,
+    wallet: &str,
+    account: u32,
+    approval_pending: bool,
+    login_retry_after_ms: Option<u64>,
+) -> serde_json::Value {
+    let mut status = status.clone();
+    crate::onboarding::project_next_action(
+        &mut status,
+        wallet,
+        account,
+        approval_pending,
+        login_retry_after_ms,
+    );
+    status["next_action"].take()
 }
 
 pub fn wallet_status(

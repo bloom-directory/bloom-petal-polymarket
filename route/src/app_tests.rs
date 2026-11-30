@@ -1758,12 +1758,20 @@ require_flag_above_usd = "2.05"
     fn unonboarded_buying_power_reports_onchain_pusd_and_onboarding_step() {
         use alloy::primitives::U256;
         let deposit = Address::repeat_byte(0x42);
+        let begin = crate::account_views::next_required_action(
+            &serde_json::json!({"stage": "not_started", "creds_present": false}),
+            "main",
+            0,
+            false,
+            None,
+        );
 
         let funded = crate::account_views::unonboarded_buying_power_json(
             "main",
             0,
             deposit,
             U256::from(200_000_000u64),
+            begin.clone(),
         );
         assert_eq!(funded["onboarded"], false);
         assert_eq!(funded["can_trade_now"], false);
@@ -1773,9 +1781,54 @@ require_flag_above_usd = "2.05"
         assert_eq!(funded["spendable"]["human"], "200");
         assert_eq!(funded["next_required_action"], "onboard/main/0/begin");
 
-        let unfunded =
-            crate::account_views::unonboarded_buying_power_json("main", 0, deposit, U256::ZERO);
+        let unfunded = crate::account_views::unonboarded_buying_power_json(
+            "main",
+            0,
+            deposit,
+            U256::ZERO,
+            begin,
+        );
         assert_eq!(unfunded["funding_needed"], true);
         assert_eq!(unfunded["spendable"]["raw"], "0");
+    }
+
+    /// buying_power names the same next step as onboard status.json.
+    #[test]
+    fn buying_power_next_action_follows_the_onboarding_stage() {
+        let next = |stage: &str| {
+            crate::account_views::next_required_action(
+                &serde_json::json!({"stage": stage, "creds_present": true, "tradeable": false}),
+                "main",
+                0,
+                false,
+                None,
+            )
+        };
+        assert_eq!(next("fund"), "fund/main/0/new");
+        assert_eq!(next("approve"), "onboard/main/0/continue");
+        assert_eq!(next("complete"), serde_json::Value::Null);
+        assert_eq!(next("legacy_eoa"), serde_json::Value::Null);
+    }
+
+    /// The owner approves one draft; a write must not re-resolve `latest`.
+    #[test]
+    fn draft_writes_refuse_latest() {
+        use crate::trade_flow_parts::storage::draft_id_for_write;
+        assert_eq!(draft_id_for_write("0002").unwrap(), "0002");
+        for id in ["latest", "../etc"] {
+            let DispatchResponse::Error { code, message } = draft_id_for_write(id).unwrap_err()
+            else {
+                panic!("{id} accepted");
+            };
+            assert_eq!(code, -3);
+            assert!(
+                message.contains(if id == "latest" {
+                    "plan.md"
+                } else {
+                    "invalid draft id"
+                }),
+                "{message}"
+            );
+        }
     }
 }

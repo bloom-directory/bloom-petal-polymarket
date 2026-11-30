@@ -21,11 +21,10 @@ pub fn post_trade_draft(
     if let Err(e) = validate_wallet_name(wallet) {
         return error(-3, e.to_string());
     }
-    let id = match crate::trade_flow_parts::storage::resolve_draft_id(wallet, id) {
-        Ok(resolved) => resolved,
+    let id = match crate::trade_flow_parts::storage::draft_id_for_write(id) {
+        Ok(id) => id,
         Err(resp) => return resp,
     };
-    let id = id.as_str();
     if let Err(resp) = require_deposit_wallet_trading() {
         return resp;
     }

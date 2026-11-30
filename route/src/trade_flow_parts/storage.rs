@@ -18,6 +18,17 @@ pub fn resolve_draft_id_from_ids(id: &str, ids: &[String]) -> Result<String, Dis
     Ok(id.to_string())
 }
 
+/// Writes name the draft the owner reviewed; `latest` can move to another draft.
+pub fn draft_id_for_write(id: &str) -> Result<&str, DispatchResponse> {
+    if id == "latest" {
+        return Err(error(
+            -3,
+            "write to the draft's id, not latest; drafts/latest/plan.md names it",
+        ));
+    }
+    resolve_draft_id_from_ids(id, &[]).map(|_| id)
+}
+
 pub fn resolve_draft_id(wallet: &str, id: &str) -> Result<String, DispatchResponse> {
     if let Err(e) = validate_wallet_name(wallet) {
         return Err(error(-3, e.to_string()));

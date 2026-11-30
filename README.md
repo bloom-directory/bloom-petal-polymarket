@@ -4,15 +4,18 @@ All paths are under `petals/polymarket/`. Replace `<w>/<i>` with your wallet and
 
 ## 1. Check account and balance
 
-- `account/<w>/<i>/buying_power.json` — spendable `pUSD` balance (before onboarding, checks the factory-resolved deposit wallet on chain when RPC is reachable), `onboarded`, `can_trade_now`, `funding_needed`, and `next_required_action`.
-- `account/<w>/<i>/status.json` — onboarding stage and deposit wallet address.
+- `account/<w>/<i>/buying_power.json` — spendable `pUSD`, `onboarded`, `can_trade_now`, `funding_needed`, and `next_required_action` (the path to write next, or null). Before onboarding it reads the deposit wallet's `pUSD` on chain.
+- `account/<w>/<i>/status.json` — onboarding stage and deposit wallet. Send funds to that address only when its `fundable` is true.
 
 ## 2. Onboard or fund (follow `next_required_action`)
 
-1. If `onboarded` is false, write `begin` to `onboard/<w>/<i>/begin` — creates CLOB credentials (one owner approval).
-2. Write `continue` to `onboard/<w>/<i>/continue` — deploys the deposit wallet and sets approvals.
-   - If the deposit wallet already holds `pUSD`, onboarding finishes without funding.
-   - If `funding_needed` is true or `onboard/<w>/<i>/status.json` stops at stage `fund`, write `fund/<w>/<i>/new` (wraps USDC.e or sends pUSD), confirm it, then write `onboard/<w>/<i>/continue` again.
+`begin` and `continue` each ask the owner to approve. After the owner approves, write the same path again.
+
+1. Write `begin` to `onboard/<w>/<i>/begin` — creates CLOB credentials.
+2. Write `continue` to `onboard/<w>/<i>/continue` — deploys the deposit wallet and sets approvals. It stops at stage `fund` while the deposit wallet holds no `pUSD`.
+3. To fund, write `{"target_pusd":"10","max_spend":"10"}` to `fund/<w>/<i>/new` (wraps USDC.e or sends pUSD). `ls fund/<w>/<i>/` shows its `<id>`.
+4. Write `y` to `fund/<w>/<i>/<id>/confirm` again and again until `fund/<w>/<i>/<id>/status.json` has `"status": "complete"`. Each write does one step. When `status` is `approval_required`, the owner's approval link is in `wallets/<w>/<i>/chains/polygon/outbox/pending/<outbox id>/approval_challenge.json` (the last of `outbox_ids`). Confirm through this Petal, not through that outbox entry.
+5. Write `continue` again.
 
 ## 3. Inspect a market
 
@@ -27,6 +30,10 @@ All paths are under `petals/polymarket/`. Replace `<w>/<i>` with your wallet and
    - Resting limit order (GTC):
      `{"slug":"<slug>","outcome":"Yes","side":"buy","amount":"50","limit_price":"0.55","order_type":"GTC"}`
    - `amount` is `pUSD` to spend (buy) or shares to sell (sell), as a JSON string.
-2. Revalidate: write `{"revalidate":true}` to `trade/<w>/<i>/drafts/latest/revalidate` (`latest` is an alias for the newest draft id).
-3. Post: write `{"post":true}` to `trade/<w>/<i>/drafts/latest/post` (asks owner to sign, then posts to the CLOB).
-4. Inspect result: `trade/<w>/<i>/drafts/latest/plan.md`, `trade/<w>/<i>/receipts/`, or `positions/<w>/<i>/positions.json`.
+2. Read `trade/<w>/<i>/drafts/latest/plan.md`. Its title names the draft `<id>`; show the plan to the owner.
+3. Revalidate: write `{"revalidate":true}` to `trade/<w>/<i>/drafts/<id>/revalidate`.
+4. Post: write `{"post":true}` to `trade/<w>/<i>/drafts/<id>/post` (asks the owner to sign, then posts to the CLOB). Writes refuse `latest`.
+5. Inspect the result: `trade/<w>/<i>/drafts/<id>/plan.md`, `trade/<w>/<i>/receipts/`, or `positions/<w>/<i>/positions.json`.
+6. Cancel a resting order: write `{"cancel":true}` to `trade/<w>/<i>/receipts/<id>/cancel`.
+
+Withdraw, redeem and revoke-approvals routes are listed in `meta/route-contract.json`.
