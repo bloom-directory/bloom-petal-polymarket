@@ -3,6 +3,10 @@ use crate::prelude::*;
 use crate::polymarket::{Result, validate_wallet_name};
 use petal::sdk::DispatchResponse;
 
+fn is_valid_draft_id(id: &str) -> bool {
+    is_safe_segment(id) && !id.contains('/') && !id.contains('\\') && !id.contains("..")
+}
+
 pub fn resolve_draft_id_from_ids(id: &str, ids: &[String]) -> Result<String, DispatchResponse> {
     if id == "latest" {
         return ids
@@ -12,7 +16,7 @@ pub fn resolve_draft_id_from_ids(id: &str, ids: &[String]) -> Result<String, Dis
             .map(|(_, candidate)| candidate.clone())
             .ok_or_else(|| error(-1, "draft not found"));
     }
-    if !is_safe_segment(id) || id.contains('/') || id.contains('\\') || id.contains("..") {
+    if !is_valid_draft_id(id) {
         return Err(error(-3, "invalid draft id"));
     }
     Ok(id.to_string())
@@ -26,7 +30,10 @@ pub fn draft_id_for_write(id: &str) -> Result<&str, DispatchResponse> {
             "write to the draft's id, not latest; drafts/latest/plan.md names it",
         ));
     }
-    resolve_draft_id_from_ids(id, &[]).map(|_| id)
+    if !is_valid_draft_id(id) {
+        return Err(error(-3, "invalid draft id"));
+    }
+    Ok(id)
 }
 
 pub fn resolve_draft_id(wallet: &str, id: &str) -> Result<String, DispatchResponse> {

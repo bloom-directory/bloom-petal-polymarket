@@ -4,7 +4,7 @@ All paths are under `petals/polymarket/`. Replace `<w>/<i>` with your wallet and
 
 ## 1. Check account and balance
 
-- `account/<w>/<i>/buying_power.json` — spendable `pUSD`, `onboarded`, `can_trade_now`, `funding_needed`, and `next_required_action` (the path to write next, or null). Before onboarding it reads the deposit wallet's `pUSD` on chain.
+- `account/<w>/<i>/buying_power.json` — spendable `pUSD`, `onboarded` (true once onboarding completes), `can_trade_now`, `funding_needed`, and `next_required_action` (the path to write next, or null). Before onboarding completes, it reads the deposit wallet's `pUSD` on chain.
 - `account/<w>/<i>/status.json` — onboarding stage and deposit wallet. Send funds to that address only when its `fundable` is true.
 
 ## 2. Onboard or fund (follow `next_required_action`)
@@ -13,8 +13,8 @@ All paths are under `petals/polymarket/`. Replace `<w>/<i>` with your wallet and
 
 1. Write `begin` to `onboard/<w>/<i>/begin` — creates CLOB credentials.
 2. Write `continue` to `onboard/<w>/<i>/continue` — deploys the deposit wallet and sets approvals. It stops at stage `fund` while the deposit wallet holds no `pUSD`.
-3. To fund, write `{"target_pusd":"10","max_spend":"10"}` to `fund/<w>/<i>/new` (wraps USDC.e or sends pUSD). `ls fund/<w>/<i>/` shows its `<id>`.
-4. Write `y` to `fund/<w>/<i>/<id>/confirm` again and again until `fund/<w>/<i>/<id>/status.json` has `"status": "complete"`. Each write does one step. When `status` is `approval_required`, the owner's approval link is in `wallets/<w>/<i>/chains/polygon/outbox/pending/<outbox id>/approval_challenge.json` (the last of `outbox_ids`). Confirm through this Petal, not through that outbox entry.
+3. To fund, write `{"target_pusd":"10","max_spend":"10"}` to `fund/<w>/<i>/new` (`target_pusd` is the deposit wallet's target total, not the amount to add; wraps USDC.e or sends pUSD). `ls fund/<w>/<i>/` shows its `<id>`.
+4. Write `y` to `fund/<w>/<i>/<id>/confirm` again and again until `fund/<w>/<i>/<id>/status.json` has `"status": "complete"`. Each write does one step. When `status` is `approval_required`, the owner's approval link is in `/wallets/<w>/<i>/chains/polygon/outbox/pending/<outbox id>/approval_challenge.json` (the last of `outbox_ids`). Confirm through this Petal, not through that outbox entry.
 5. Write `continue` again.
 
 ## 3. Inspect a market
@@ -29,7 +29,7 @@ All paths are under `petals/polymarket/`. Replace `<w>/<i>` with your wallet and
      `{"slug":"<slug>","outcome":"Yes","side":"buy","amount":"50","max_price":"0.80"}`
    - Resting limit order (GTC):
      `{"slug":"<slug>","outcome":"Yes","side":"buy","amount":"50","limit_price":"0.55","order_type":"GTC"}`
-   - `amount` is `pUSD` to spend (buy) or shares to sell (sell), as a JSON string.
+   - `amount` is `pUSD` to spend before fees on buy (leave room for `fee_cap`) or shares to sell, as a JSON string.
 2. Read `trade/<w>/<i>/drafts/latest/plan.md`. Its title names the draft `<id>`; show the plan to the owner.
 3. Revalidate: write `{"revalidate":true}` to `trade/<w>/<i>/drafts/<id>/revalidate`.
 4. Post: write `{"post":true}` to `trade/<w>/<i>/drafts/<id>/post` (asks the owner to sign, then posts to the CLOB). Writes refuse `latest`.

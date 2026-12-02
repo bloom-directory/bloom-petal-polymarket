@@ -3,20 +3,26 @@ use crate::prelude::*;
 use crate::polymarket::{BuilderCredentials, Credentials, Result};
 use alloy::primitives::Address;
 use petal::sdk::{DispatchResponse, HostStatus, SdkError};
-pub fn load_creds(wallet: &str) -> Result<Credentials, DispatchResponse> {
+pub fn try_load_creds(wallet: &str) -> Result<Option<Credentials>, DispatchResponse> {
     let bytes = match petal::sdk::store_get(&format!("creds/{wallet}/clob.json"), MAX_STORE_BYTES) {
         Ok(bytes) => bytes,
-        Err(SdkError::Host(HostStatus::NotFound)) => {
-            return Err(error(
-                -3,
-                format!(
-                    "wallet '{wallet}' is not onboarded; begin onboarding for the selected account first"
-                ),
-            ));
-        }
+        Err(SdkError::Host(HostStatus::NotFound)) => return Ok(None),
         Err(e) => return Err(sdk_error(e)),
     };
-    serde_json::from_slice(&bytes).map_err(|e| error(-4, format!("corrupt credentials: {e}")))
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|e| error(-4, format!("corrupt credentials: {e}")))
+}
+
+pub fn load_creds(wallet: &str) -> Result<Credentials, DispatchResponse> {
+    try_load_creds(wallet)?.ok_or_else(|| {
+        error(
+            -3,
+            format!(
+                "wallet '{wallet}' is not onboarded; begin onboarding for the selected account first"
+            ),
+        )
+    })
 }
 
 pub fn load_builder_credentials(

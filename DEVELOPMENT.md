@@ -1,13 +1,5 @@
 # Polymarket Petal
 
-Onboarding has two authority routes: write `onboard/<wallet>/<index>/begin`
-to obtain CLOB credentials, then write `onboard/<wallet>/<index>/continue`
-to deploy the deposit wallet. `continue` does not fund it: while the wallet
-holds no pUSD it stops at stage `fund`. Fund it with
-`fund/<wallet>/<index>/new`, then write `continue` again to approve.
-`status.json` names the next action at every stage. With existing
-credentials, `begin` acknowledges without another authentication signature.
-
 This package implements the Polymarket Petal at `petals/polymarket/...` using the
 `bloom:route@0.1.0` component ABI.
 

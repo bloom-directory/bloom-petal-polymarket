@@ -1754,44 +1754,6 @@ require_flag_above_usd = "2.05"
         }
     }
 
-    #[test]
-    fn unonboarded_buying_power_reports_onchain_pusd_and_onboarding_step() {
-        use alloy::primitives::U256;
-        let deposit = Address::repeat_byte(0x42);
-        let begin = crate::account_views::next_required_action(
-            &serde_json::json!({"stage": "not_started", "creds_present": false}),
-            "main",
-            0,
-            false,
-            None,
-        );
-
-        let funded = crate::account_views::unonboarded_buying_power_json(
-            "main",
-            0,
-            deposit,
-            U256::from(200_000_000u64),
-            begin.clone(),
-        );
-        assert_eq!(funded["onboarded"], false);
-        assert_eq!(funded["can_trade_now"], false);
-        assert_eq!(funded["funding_needed"], false);
-        assert_eq!(funded["spendable"]["asset"], "pUSD");
-        assert_eq!(funded["spendable"]["raw"], "200000000");
-        assert_eq!(funded["spendable"]["human"], "200");
-        assert_eq!(funded["next_required_action"], "onboard/main/0/begin");
-
-        let unfunded = crate::account_views::unonboarded_buying_power_json(
-            "main",
-            0,
-            deposit,
-            U256::ZERO,
-            begin,
-        );
-        assert_eq!(unfunded["funding_needed"], true);
-        assert_eq!(unfunded["spendable"]["raw"], "0");
-    }
-
     /// buying_power names the same next step as onboard status.json.
     #[test]
     fn buying_power_next_action_follows_the_onboarding_stage() {

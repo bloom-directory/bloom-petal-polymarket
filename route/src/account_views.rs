@@ -20,6 +20,23 @@ pub fn status(wallet: &str, account: &petal::WalletAccount) -> DispatchResponse 
             .get("tradeable")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false);
+    let approval_pending = match crate::approval::pending_approval_selector(
+        &crate::onboarding::approval_key(wallet),
+    ) {
+        Ok(selector) => selector.is_some(),
+        Err(resp) => return resp,
+    };
+    let next_action = if legacy_eoa || tradeable {
+        serde_json::Value::Null
+    } else {
+        next_required_action(
+            &status,
+            wallet,
+            account.number(),
+            approval_pending,
+            crate::onboarding::login_retry_after_ms(wallet),
+        )
+    };
     petal::read_json_value(&serde_json::json!({
         "wallet": wallet,
         "owner_address": owner.to_checksum(None),
@@ -28,7 +45,7 @@ pub fn status(wallet: &str, account: &petal::WalletAccount) -> DispatchResponse 
         "tradeable": tradeable,
         "onboarding_stage": status.get("stage").cloned().unwrap_or(serde_json::json!("not_started")),
         "credentials_present": status.get("creds_present").cloned().unwrap_or(serde_json::json!(false)),
-        "next_required_action": if legacy_eoa || tradeable { None } else { Some("continue_onboarding") },
+        "next_required_action": next_action,
     }))
 }
 
@@ -194,36 +211,6 @@ pub fn revoke_builder_key(
         return resp;
     }
     DispatchResponse::Write
-}
-
-pub fn unonboarded_buying_power_json(
-    wallet: &str,
-    account: u32,
-    deposit: Address,
-    pusd_balance: alloy::primitives::U256,
-    next_required_action: serde_json::Value,
-) -> serde_json::Value {
-    let has_balance = !pusd_balance.is_zero();
-    let human = u64::try_from(pusd_balance)
-        .ok()
-        .map(crate::polymarket::order::format_micro);
-    serde_json::json!({
-        "wallet": wallet,
-        "onboarded": false,
-        "deposit_wallet": deposit.to_checksum(None),
-        "deposit_wallet_fundable": false,
-        "spendable": {
-            "asset": "pUSD",
-            "raw": pusd_balance.to_string(),
-            "human": human,
-            "source": "onchain_deposit_wallet",
-        },
-        "can_trade_now": false,
-        "credentials_read_only": false,
-        "funding_needed": !has_balance,
-        "next_required_action": next_required_action,
-        "funding_options_ref": format!("account/{wallet}/{account}/funding_options.json"),
-    })
 }
 
 /// The step `onboard/<wallet>/<account>/status.json` names for `status`.

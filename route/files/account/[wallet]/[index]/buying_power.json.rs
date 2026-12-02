@@ -22,69 +22,93 @@ petal::route_file!(spec: petal::account_read_spec().caps(&["bloom:http", "bloom:
         approval_pending,
         crate::onboarding::login_retry_after_ms(wallet),
     );
-    let creds = match load_creds(wallet) {
+    let stage = status
+        .get("stage")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("not_started");
+    let onboarded = legacy_eoa || stage == "complete";
+    let creds = match crate::infra_parts::credentials::try_load_creds(wallet) {
         Ok(creds) => creds,
-        Err(petal::DispatchResponse::Error { code: -3, message }) if !legacy_eoa => {
-            let balance = fundable_deposit_wallet_from_status(&status)
-                .map_or_else(|| predict_deposit_wallet(owner), Ok)
-                .and_then(|deposit| {
-                    read_chain_erc20_balance(crate::polymarket::eip712::PUSD, deposit)
-                        .map(|balance| (deposit, balance))
-                });
-            return match balance {
-                Ok((deposit, pusd_balance)) => petal::read_json_value(
-                    &crate::account_views::unonboarded_buying_power_json(
-                        wallet,
-                        account.number(),
-                        deposit,
-                        pusd_balance,
-                        next_required_action,
-                    ),
-                ),
-                Err(petal::DispatchResponse::Error { message: why, .. }) => {
-                    error(-3, format!("{message}; pUSD balance unknown: {why}"))
-                }
-                Err(resp) => resp,
-            };
-        }
         Err(resp) => return resp,
     };
-    let balance_allowance = match clob_l2_get_json(
-        owner,
-        &creds,
-        "/balance-allowance",
-        &[
-            ("asset_type", "COLLATERAL"),
-            ("signature_type", if legacy_eoa { "0" } else { "3" }),
-        ],
-    ) {
-        Ok(value) => value,
-        Err(resp) => return resp,
+    if legacy_eoa && creds.is_none() {
+        return error(
+            -3,
+            format!(
+                "wallet '{wallet}' is not onboarded; begin onboarding for the selected account first"
+            ),
+        );
+    }
+    let deposit_wallet = fundable_deposit_wallet_from_status(&status);
+    let (raw_balance, spendable) = if onboarded && let Some(creds) = creds.as_ref() {
+        let balance_allowance = match clob_l2_get_json(
+            owner,
+            creds,
+            "/balance-allowance",
+            &[
+                ("asset_type", "COLLATERAL"),
+                ("signature_type", if legacy_eoa { "0" } else { "3" }),
+            ],
+        ) {
+            Ok(value) => value,
+            Err(resp) => return resp,
+        };
+        let raw_balance = balance_allowance.get("balance").and_then(parse_json_u256);
+        let human = raw_balance
+            .and_then(|balance| u64::try_from(balance).ok())
+            .map(crate::polymarket::order::format_micro);
+        (
+            raw_balance,
+            serde_json::json!({
+                "asset": "pUSD",
+                "raw": balance_allowance.get("balance").cloned().unwrap_or(serde_json::Value::Null),
+                "human": human,
+                "source": "clob_balance_allowance",
+                "clob_balance_allowance": balance_allowance,
+            }),
+        )
+    } else {
+        let target = match deposit_wallet.map_or_else(|| predict_deposit_wallet(owner), Ok) {
+            Ok(addr) => addr,
+            Err(petal::DispatchResponse::Error { message: why, .. }) => {
+                return error(-3, format!("wallet '{wallet}' is not onboarded; pUSD balance unknown: {why}"));
+            }
+            Err(resp) => return resp,
+        };
+        let pusd_balance = match read_chain_erc20_balance(crate::polymarket::eip712::PUSD, target) {
+            Ok(balance) => balance,
+            Err(petal::DispatchResponse::Error { message: why, .. }) => {
+                return error(-3, format!("wallet '{wallet}' is not onboarded; pUSD balance unknown: {why}"));
+            }
+            Err(resp) => return resp,
+        };
+        let human = u64::try_from(pusd_balance)
+            .ok()
+            .map(crate::polymarket::order::format_micro);
+        (
+            Some(pusd_balance),
+            serde_json::json!({
+                "asset": "pUSD",
+                "raw": pusd_balance.to_string(),
+                "human": human,
+                "source": "onchain_deposit_wallet",
+            }),
+        )
     };
-    let raw_balance = balance_allowance.get("balance").and_then(parse_json_u256);
     let has_balance = raw_balance.is_some_and(|balance| !balance.is_zero());
-    let human = raw_balance
-        .and_then(|balance| u64::try_from(balance).ok())
-        .map(crate::polymarket::order::format_micro);
     let tradeable = status
         .get("tradeable")
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
-    let can_trade_now = !legacy_eoa && tradeable && has_balance;
-    let deposit_wallet = fundable_deposit_wallet_from_status(&status)
+    let can_trade_now = !legacy_eoa && onboarded && tradeable && has_balance;
+    let deposit_wallet_json = deposit_wallet
         .map(|addr| serde_json::Value::String(addr.to_checksum(None)))
         .unwrap_or(serde_json::Value::Null);
     petal::read_json_value(&serde_json::json!({
         "wallet": wallet,
-        "onboarded": true,
-        "deposit_wallet": deposit_wallet,
-        "spendable": {
-            "asset": "pUSD",
-            "raw": balance_allowance.get("balance").cloned().unwrap_or(serde_json::Value::Null),
-            "human": human,
-            "source": "clob_balance_allowance",
-            "clob_balance_allowance": balance_allowance,
-        },
+        "onboarded": onboarded,
+        "deposit_wallet": deposit_wallet_json,
+        "spendable": spendable,
         "can_trade_now": can_trade_now,
         "credentials_read_only": legacy_eoa,
         "funding_needed": !has_balance,
