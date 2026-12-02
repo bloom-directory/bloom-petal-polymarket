@@ -211,6 +211,7 @@ pub fn unonboarded_buying_power_json(
         "wallet": wallet,
         "onboarded": false,
         "deposit_wallet": deposit.to_checksum(None),
+        "deposit_wallet_fundable": false,
         "spendable": {
             "asset": "pUSD",
             "raw": pusd_balance.to_string(),
