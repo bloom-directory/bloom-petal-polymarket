@@ -180,9 +180,11 @@ fn sign_prepared_items(
         }) => {
             let artifact = serde_json::json!({
                 "action_id": action_id,
+                "status_path": format!("/petal-signing-requests/{action_id}.json"),
                 "expires_ms": expires_ms,
                 "prepared_artifact_digest": prepared_artifact_digest,
                 "retry_state": "approval_required",
+                "next": "Check status_path for the owner approval link and status, then retry the exact write.",
                 "operation": "signing_batch",
                 "selector": selector_label,
                 "request_count": prepared.len(),
