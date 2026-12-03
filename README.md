@@ -9,7 +9,7 @@ All paths are under `petals/polymarket/`. Replace `<w>/<i>` with your wallet and
 
 ## 2. Onboard or fund (follow `next_required_action`)
 
-`begin` and `continue` each ask the owner to approve. After the owner approves, write the same path again.
+`begin` and `continue` each ask the owner to approve; write the same path again to wait for approval and finish the step.
 
 1. Write `begin` to `onboard/<w>/<i>/begin` — creates CLOB credentials.
 2. Write `continue` to `onboard/<w>/<i>/continue` — deploys the deposit wallet and sets approvals. It stops at stage `fund` while the deposit wallet holds no `pUSD`.

@@ -193,7 +193,7 @@ fn sign_prepared_items(
                 DispatchResponse::Write => Err(error(
                     -3,
                     format!(
-                        "Sealed Approval required for action {}; open the owner-visible Bloom status, approve it, then retry the exact write",
+                        "approval required for action {}",
                         artifact["action_id"].as_str().unwrap_or_default(),
                     ),
                 )),
