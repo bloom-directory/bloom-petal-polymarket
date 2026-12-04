@@ -20,6 +20,23 @@ pub fn status(wallet: &str, account: &petal::WalletAccount) -> DispatchResponse 
             .get("tradeable")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false);
+    let approval_pending = match crate::approval::pending_approval_selector(
+        &crate::onboarding::approval_key(wallet),
+    ) {
+        Ok(selector) => selector.is_some(),
+        Err(resp) => return resp,
+    };
+    let next_action = if legacy_eoa || tradeable {
+        serde_json::Value::Null
+    } else {
+        next_required_action(
+            &status,
+            wallet,
+            account.number(),
+            approval_pending,
+            crate::onboarding::login_retry_after_ms(wallet),
+        )
+    };
     petal::read_json_value(&serde_json::json!({
         "wallet": wallet,
         "owner_address": owner.to_checksum(None),
@@ -28,7 +45,7 @@ pub fn status(wallet: &str, account: &petal::WalletAccount) -> DispatchResponse 
         "tradeable": tradeable,
         "onboarding_stage": status.get("stage").cloned().unwrap_or(serde_json::json!("not_started")),
         "credentials_present": status.get("creds_present").cloned().unwrap_or(serde_json::json!(false)),
-        "next_required_action": if legacy_eoa || tradeable { None } else { Some("continue_onboarding") },
+        "next_required_action": next_action,
     }))
 }
 
@@ -194,6 +211,25 @@ pub fn revoke_builder_key(
         return resp;
     }
     DispatchResponse::Write
+}
+
+/// The step `onboard/<wallet>/<account>/status.json` names for `status`.
+pub fn next_required_action(
+    status: &serde_json::Value,
+    wallet: &str,
+    account: u32,
+    approval_pending: bool,
+    login_retry_after_ms: Option<u64>,
+) -> serde_json::Value {
+    let mut status = status.clone();
+    crate::onboarding::project_next_action(
+        &mut status,
+        wallet,
+        account,
+        approval_pending,
+        login_retry_after_ms,
+    );
+    status["next_action"].take()
 }
 
 pub fn wallet_status(

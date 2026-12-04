@@ -180,9 +180,11 @@ fn sign_prepared_items(
         }) => {
             let artifact = serde_json::json!({
                 "action_id": action_id,
+                "status_path": format!("/petal-signing-requests/{action_id}.json"),
                 "expires_ms": expires_ms,
                 "prepared_artifact_digest": prepared_artifact_digest,
                 "retry_state": "approval_required",
+                "next": "Check status_path for the owner approval link and status, then retry the exact write.",
                 "operation": "signing_batch",
                 "selector": selector_label,
                 "request_count": prepared.len(),
@@ -191,7 +193,7 @@ fn sign_prepared_items(
                 DispatchResponse::Write => Err(error(
                     -3,
                     format!(
-                        "Sealed Approval required for action {}; open the owner-visible Bloom status, approve it, then retry the exact write",
+                        "approval required for action {}",
                         artifact["action_id"].as_str().unwrap_or_default(),
                     ),
                 )),

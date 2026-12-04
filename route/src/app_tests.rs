@@ -1726,4 +1726,71 @@ require_flag_above_usd = "2.05"
             .is_err()
         );
     }
+
+    #[test]
+    fn resolve_draft_id_supports_latest_and_rejects_empty_or_unsafe() {
+        use crate::trade_flow_parts::storage::resolve_draft_id_from_ids;
+
+        let ids = vec!["0001".to_string(), "0002".to_string(), "0010".to_string()];
+        assert_eq!(resolve_draft_id_from_ids("latest", &ids).unwrap(), "0010");
+        assert_eq!(resolve_draft_id_from_ids("0002", &ids).unwrap(), "0002");
+
+        let empty_err = resolve_draft_id_from_ids("latest", &[]).unwrap_err();
+        match empty_err {
+            DispatchResponse::Error { code, message } => {
+                assert_eq!(code, -1);
+                assert!(message.contains("draft not found"), "{message}");
+            }
+            other => panic!("expected error, got {other:?}"),
+        }
+
+        let bad_err = resolve_draft_id_from_ids("../etc", &ids).unwrap_err();
+        match bad_err {
+            DispatchResponse::Error { code, message } => {
+                assert_eq!(code, -3);
+                assert!(message.contains("invalid draft id"), "{message}");
+            }
+            other => panic!("expected error, got {other:?}"),
+        }
+    }
+
+    /// buying_power names the same next step as onboard status.json.
+    #[test]
+    fn buying_power_next_action_follows_the_onboarding_stage() {
+        let next = |stage: &str| {
+            crate::account_views::next_required_action(
+                &serde_json::json!({"stage": stage, "creds_present": true, "tradeable": false}),
+                "main",
+                0,
+                false,
+                None,
+            )
+        };
+        assert_eq!(next("fund"), "fund/main/0/new");
+        assert_eq!(next("approve"), "onboard/main/0/continue");
+        assert_eq!(next("complete"), serde_json::Value::Null);
+        assert_eq!(next("legacy_eoa"), serde_json::Value::Null);
+    }
+
+    /// The owner approves one draft; a write must not re-resolve `latest`.
+    #[test]
+    fn draft_writes_refuse_latest() {
+        use crate::trade_flow_parts::storage::draft_id_for_write;
+        assert_eq!(draft_id_for_write("0002").unwrap(), "0002");
+        for id in ["latest", "../etc"] {
+            let DispatchResponse::Error { code, message } = draft_id_for_write(id).unwrap_err()
+            else {
+                panic!("{id} accepted");
+            };
+            assert_eq!(code, -3);
+            assert!(
+                message.contains(if id == "latest" {
+                    "plan.md"
+                } else {
+                    "invalid draft id"
+                }),
+                "{message}"
+            );
+        }
+    }
 }

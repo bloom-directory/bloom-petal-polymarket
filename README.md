@@ -1,127 +1,39 @@
 # Polymarket Petal
 
-Onboarding has two authority routes: write `onboard/<wallet>/<index>/begin`
-to obtain CLOB credentials, then write `onboard/<wallet>/<index>/continue`
-to deploy the deposit wallet. `continue` does not fund it: while the wallet
-holds no pUSD it stops at stage `fund`. Fund it with
-`fund/<wallet>/<index>/new`, then write `continue` again to approve.
-`status.json` names the next action at every stage. With existing
-credentials, `begin` acknowledges without another authentication signature.
+All paths are under `petals/polymarket/`. Replace `<w>/<i>` with your wallet and account index (e.g. `main/0`).
 
-This package implements the Polymarket Petal at `petals/polymarket/...` using the
-`bloom:route@0.1.0` component ABI.
+## 1. Check account and balance
 
-## Layout
+- `account/<w>/<i>/buying_power.json` — spendable `pUSD`, `onboarded` (true once onboarding completes), `can_trade_now`, `funding_needed`, and `next_required_action` (the path to write next, or null). Before onboarding completes, it reads the deposit wallet's `pUSD` on chain.
+- `account/<w>/<i>/status.json` — onboarding stage and deposit wallet. Send funds to that address only when its `fundable` is true.
 
-- `petal-build.toml` pins the canonical Bloom Petal SDK and configures the
-  canonical route builder.
-- `route/files/` contains the route controllers. Each `*.rs` file maps to one
-  Bloom route component and is compiled by the canonical `petal` CLI.
-- `route/src/` contains Polymarket-specific domain code used by those route
-  controllers: HTTP/store/signing infrastructure, onboarding, funding, trading,
-  venue preferences, order construction, EIP-712, wallet calls, and typed DTOs.
-- `scripts/build.sh` resolves the exact canonical builder revision and installs
-  the complete generated route tree only after every component succeeds.
+## 2. Onboard or fund (follow `next_required_action`)
 
-Directory endpoints use
-`$index.rs`; `$list.rs` is intentionally unsupported because the Bloom Guest
-world already has a separate `list` export.
+`begin` and `continue` each ask the owner to approve; write the same path again to wait for approval and finish the step.
 
-## Runtime Boundaries
+1. Write `begin` to `onboard/<w>/<i>/begin` — creates CLOB credentials.
+2. Write `continue` to `onboard/<w>/<i>/continue` — deploys the deposit wallet and sets approvals. It stops at stage `fund` while the deposit wallet holds no `pUSD`.
+3. To fund, write `{"target_pusd":"10","max_spend":"10"}` to `fund/<w>/<i>/new` (`target_pusd` is the deposit wallet's target total, not the amount to add; wraps USDC.e or sends pUSD). `ls fund/<w>/<i>/` shows its `<id>`.
+4. Write `y` to `fund/<w>/<i>/<id>/confirm` again and again until `fund/<w>/<i>/<id>/status.json` has `"status": "complete"`. Each write does one step. When `status` is `approval_required`, the owner's approval link is in `/wallets/<w>/<i>/chains/polygon/outbox/pending/<outbox id>/approval_challenge.json` (the last of `outbox_ids`). Confirm through this Petal, not through that outbox entry.
+5. Write `continue` again.
 
-This petal owns the Polymarket behavior. It performs Polymarket HTTP calls
-directly through the HTTP import, persists petal-owned state through the
-private store import, uses signing intents for CLOB and relayer signatures,
-reads mediated wallet/chain state through generic Bloom interfaces, and stages
-funding through the generic EVM outbox. Funding sends the owner's pUSD to the
-deposit wallet, or wraps the owner's USDC.e into pUSD there through Polymarket's
-Collateral Onramp (1:1, no swap). Other tokens must be swapped to USDC.e first,
-for example with the Enso Petal.
+## 3. Inspect a market
 
-Per-account venue preferences are read at `settings/venue.toml` below the
-selected account directory and stored in the Petal's own state. They are advisory application configuration only. The Petal
-does not read or replace Broker/Signer-authoritative wallet policy, approval
-budgets, or signing limits.
+- `search/<query>` — find market slugs.
+- `markets/<slug>/market.json`, `book.json`, `prices.json` — outcomes, tick size, and live bids/asks.
 
-CLOB login uses `polymarket.clob_auth.v1`, a one-signature permission distinct
-from exact wallet approvals. The matching Broker verifies the actual EIP-712
-domain, selected owner, fixed wallet attestation, nonce zero and fresh timestamp
-at signing. Polymarket's server timestamp can refresh after the owner approves.
-An old pending login approval is replaced because the permission profile changed.
-Install this package with the matching clear-signing Broker/Machine release;
-older services cannot enforce this profile. API credentials can authorize
-account API actions and are kept in the Petal's secret store. Orders and
-deposit-wallet batches still need their own exact approvals.
+## 4. Place a trade
 
-The Petal is wallet-scoped and supports **numbered accounts**. `[wallet]` route
-parameters are Bloom wallet ids, and the owner EOA is read from
-`wallets/<wallet>/<account>/address.evm`. The retired wallet-root `address`,
-`public_key`, and `addresses.json` leaves are never read. A missing address
-leaf fails with an error that names the path.
+1. Draft by writing JSON to `trade/<w>/<i>/new`:
+   - Immediate buy (FAK, fills up to `max_price`):
+     `{"slug":"<slug>","outcome":"Yes","side":"buy","amount":"50","max_price":"0.80"}`
+   - Resting limit order (GTC):
+     `{"slug":"<slug>","outcome":"Yes","side":"buy","amount":"50","limit_price":"0.55","order_type":"GTC"}`
+   - `amount` is `pUSD` to spend before fees on buy (leave room for `fee_cap`) or shares to sell, as a JSON string.
+2. Read `trade/<w>/<i>/drafts/latest/plan.md`. Its title names the draft `<id>`; show the plan to the owner.
+3. Revalidate: write `{"revalidate":true}` to `trade/<w>/<i>/drafts/<id>/revalidate`.
+4. Post: write `{"post":true}` to `trade/<w>/<i>/drafts/<id>/post` (asks the owner to sign, then posts to the CLOB). Writes refuse `latest`.
+5. Inspect the result: `trade/<w>/<i>/drafts/<id>/plan.md`, `trade/<w>/<i>/receipts/`, or `positions/<w>/<i>/positions.json`.
+6. Cancel a resting order: write `{"cancel":true}` to `trade/<w>/<i>/receipts/<id>/cancel`.
 
-It uses only the Petal route ABI and does not delegate to the legacy native
-`polymarket/...` VFS handler.
-
-Generated `petal/polymarket/**/*.wasm` files are ignored build output and should
-not be committed.
-
-Generate the route components with:
-
-```sh
-scripts/build.sh
-```
-
-Run tests with:
-
-```sh
-cargo test --manifest-path route/Cargo.toml
-```
-
-After changing `route/files/`, `route/src/`, or `petal-build.toml`, run both
-commands before opening or updating a PR.
-
-## Releases
-
-Installable Petal archives are built and published by the reusable release
-workflow in [`bloom-directory/petal`](https://github.com/bloom-directory/petal).
-This repository owns only the thin tag-triggered caller in
-`.github/workflows/release.yml`; it must pin that workflow to a full commit SHA.
-The caller also passes that exact commit as `petal-tooling-ref`, so the workflow
-implementation and the CLI that creates the package come from one reviewed
-revision.
-
-Release tags use Semantic Versioning with a `v` prefix. The first release that
-publishes an installable archive is `v0.1.3`; the existing `v0.1.0` through
-`v0.1.2` source tags remain unchanged. For a tag such as `v0.1.3`, the canonical
-release files are:
-
-- `polymarket-v0.1.3.petal.tar.gz`
-- `SHA256SUMS`
-- `petal-release.json`
-
-The archive is platform-neutral: it contains WebAssembly route components and
-Petal package metadata, not host-native executables. Bloom pins a release tag,
-its resolved source commit, the asset filename, and its checksum; setup then
-downloads and validates that immutable asset from this repository instead of
-compiling the Petal locally.
-
-To publish a release:
-
-1. Ensure CI passes on `main` and choose the next Semantic Versioning tag.
-2. Create the tag from the exact reviewed commit and push it.
-3. Confirm the release workflow publishes all three files and that the source
-   commit in `petal-release.json` matches the tagged commit.
-4. Update Bloom's built-in Petal catalog in a separate reviewed change.
-
-Do not retag or replace an existing release asset. Publish a new patch release
-for packaging-only corrections.
-
-## Account-scoped routes
-
-Wallet features keep their root subtrees: `/petals/polymarket/{onboard,settings,account,positions,fund,trade,builder-keys,redeem,withdraw,revoke-approvals}/<wallet>/<index>/`. Obligations use `/petals/polymarket/obligations/<wallet>/<index>/status.json`.
-
-`[wallet]` and adjacent `[index]` are explicit route captures. Bloom resolves them against the live core wallet projection and supplies trusted `bloom.wallet` and `bloom.account` context. Every numbered account, including 0, has a separate private store for account state. Nothing is shared between accounts through the package-global store. Legacy unnumbered settings and sessions are not carried into account 0. The core wallet tree remains `/wallets/<wallet>/<index>/`.
-
-
-Before upgrading from routes without `[index]`, finish and reconcile pending operations using the installed build. Retain its package and private records until recovery is complete; do not delete them. A new route/package cannot inspect outbox entries staged by the old route/package. Core wallet custody and outbox entries remain intact. Modern numbered account stores are carried through signed package lineage; the legacy unnumbered store is not automatically imported.
-Retain deposit-wallet onboarding identity, credentials, funding and relayer receipts, and trade records from the installed build until pending funds and positions have been reconciled. Externally funded deposit wallets and venue orders survive local route upgrades; use the old build to inspect their identity and recovery state.
+Withdraw, redeem and revoke-approvals routes are listed in `meta/route-contract.json`.
