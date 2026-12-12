@@ -399,6 +399,47 @@ mod tests {
     }
 
     #[test]
+    fn compact_search_response_keeps_trading_fields_and_drops_bloat() {
+        let raw = serde_json::json!({
+            "events": [{
+                "title": "Russia x Ukraine ceasefire",
+                "slug": "russia-ukraine-ceasefire",
+                "active": true,
+                "closed": false,
+                "description": "very long paragraph...",
+                "image": "https://example.com/img.png",
+                "tags": [{"id": "1", "label": "politics"}],
+                "markets": [{
+                    "question": "Ceasefire by end of 2027?",
+                    "slug": "russia-x-ukraine-ceasefire-agreement-by-december-31-2027",
+                    "outcomes": "[\"Yes\", \"No\"]",
+                    "outcomePrices": "[\"0.55\", \"0.45\"]",
+                    "active": true,
+                    "closed": false,
+                    "bestAsk": 0.56,
+                    "description": "another long paragraph...",
+                    "icon": "https://example.com/icon.png"
+                }]
+            }],
+            "pagination": {"hasMore": false}
+        });
+        let compact = crate::public_reads::compact_search_response(raw);
+        let event = &compact["events"][0];
+        assert_eq!(event["slug"], "russia-ukraine-ceasefire");
+        assert!(event.get("description").is_none());
+        assert!(event.get("image").is_none());
+        assert!(event.get("tags").is_none());
+        let market = &event["markets"][0];
+        assert_eq!(
+            market["slug"],
+            "russia-x-ukraine-ceasefire-agreement-by-december-31-2027"
+        );
+        assert_eq!(market["bestAsk"], 0.56);
+        assert!(market.get("description").is_none());
+        assert!(market.get("icon").is_none());
+    }
+
+    #[test]
     fn trade_quote_uses_live_best_ask_and_market_buy_rounding() {
         let snap = snapshot(Some(695_000), Some(690_000));
         let limit = choose_trade_limit(Side::Buy, 0, true, 700_000, 700_000, &snap).unwrap();
