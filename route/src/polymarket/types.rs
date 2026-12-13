@@ -25,6 +25,8 @@ pub struct Market {
     pub slug: String,
     #[serde(default)]
     pub question: String,
+    #[serde(default)]
+    pub description: String,
     #[serde(rename = "conditionId", default)]
     pub condition_id: String,
     /// The YES/NO CLOB token ids (index 0 = YES, 1 = NO).
@@ -316,6 +318,7 @@ mod tests {
             id: String::new(),
             slug: String::new(),
             question: String::new(),
+            description: String::new(),
             condition_id: String::new(),
             clob_token_ids: token_ids.iter().map(|s| s.to_string()).collect(),
             outcomes: outcomes.iter().map(|s| s.to_string()).collect(),

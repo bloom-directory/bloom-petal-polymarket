@@ -15,6 +15,7 @@ mod tests {
             id: "1".into(),
             slug: "example".into(),
             question: "Example?".into(),
+            description: String::new(),
             condition_id: "0xabc".into(),
             clob_token_ids: vec!["111".into(), "222".into()],
             outcomes: vec!["Yes".into(), "No".into()],

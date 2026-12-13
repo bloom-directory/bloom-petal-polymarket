@@ -22,7 +22,10 @@ pub fn position_user(
     wallet_address(account).map(|address| address.to_checksum(None))
 }
 
-fn pick_fields(obj: &serde_json::Map<String, serde_json::Value>, keys: &[&str]) -> serde_json::Map<String, serde_json::Value> {
+fn pick_fields(
+    obj: &serde_json::Map<String, serde_json::Value>,
+    keys: &[&str],
+) -> serde_json::Map<String, serde_json::Value> {
     let mut out = serde_json::Map::new();
     for &key in keys {
         if let Some(val) = obj.get(key)
@@ -62,15 +65,24 @@ pub fn compact_search_response(value: serde_json::Value) -> serde_json::Value {
             if let Some(markets) = obj.get("markets").and_then(serde_json::Value::as_array) {
                 let compact_markets: Vec<serde_json::Value> = markets
                     .iter()
-                    .filter_map(|m| m.as_object().map(|mo| serde_json::Value::Object(pick_fields(mo, MARKET_KEYS))))
+                    .filter_map(|m| {
+                        m.as_object()
+                            .map(|mo| serde_json::Value::Object(pick_fields(mo, MARKET_KEYS)))
+                    })
                     .collect();
-                out.insert("markets".to_owned(), serde_json::Value::Array(compact_markets));
+                out.insert(
+                    "markets".to_owned(),
+                    serde_json::Value::Array(compact_markets),
+                );
             }
             Some(serde_json::Value::Object(out))
         })
         .collect();
     let mut root = serde_json::Map::new();
-    root.insert("events".to_owned(), serde_json::Value::Array(compact_events));
+    root.insert(
+        "events".to_owned(),
+        serde_json::Value::Array(compact_events),
+    );
     if let Some(pagination) = value.get("pagination") {
         root.insert("pagination".to_owned(), pagination.clone());
     }
