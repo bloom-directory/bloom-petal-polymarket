@@ -8,11 +8,6 @@ package = "bloom-polymarket-route"
 path = "route"
 alias = "polymarket_route"
 
-[sdk]
-package = "bloom-petal-sdk"
-git = "https://github.com/bloom-directory/petal"
-rev = "4fefa736df67fa1ee51aeaa0c749d2f11414257d"
-
 [dependencies]
 alloy = { version = "2", default-features = false, features = ["dyn-abi", "k256", "serde", "sol-types", "std"] }
 hex = "0.4"

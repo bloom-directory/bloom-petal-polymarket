@@ -281,7 +281,7 @@ pub fn post_trade_draft(
         Ok(receipt) => receipt,
         Err(e) => return polymarket_error(e),
     };
-    let inner_sig = match sign_prepared(ctx, wallet, &prepared, &effects, &approval_key) {
+    let inner_sig = match sign_prepared(ctx, &prepared, &effects, &approval_key) {
         Ok(signature) => signature,
         Err(resp) => return resp,
     };

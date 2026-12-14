@@ -394,7 +394,7 @@ pub fn relayer_batch_signature(
         crate::polymarket::claim::prepared_batch_effects(&chain, &batch, prepared.hash()?)
             .map_err(polymarket_error)?;
     // alloy's `Signature` renders v as 27/28, the form the relayer expects.
-    let signature = sign_prepared(ctx, wallet, prepared, &effects, approval_key)?.to_string();
+    let signature = sign_prepared(ctx, prepared, &effects, approval_key)?.to_string();
     let value = PreparedRelayerSignature {
         prepared_digest: prepared.digest()?,
         signature_hex: signature.clone(),
