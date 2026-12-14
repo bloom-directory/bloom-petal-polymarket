@@ -28,9 +28,7 @@ fn pick_fields(
 ) -> serde_json::Map<String, serde_json::Value> {
     let mut out = serde_json::Map::new();
     for &key in keys {
-        if let Some(val) = obj.get(key)
-            && !val.is_null()
-        {
+        if let Some(val) = obj.get(key) {
             out.insert(key.to_owned(), val.clone());
         }
     }

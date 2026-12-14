@@ -441,6 +441,40 @@ mod tests {
     }
 
     #[test]
+    fn compact_search_response_preserves_null_quotes_and_passes_through_non_array_events() {
+        let with_nulls = serde_json::json!({
+            "events": [{
+                "title": "Illiquid event",
+                "slug": "illiquid-event",
+                "markets": [{
+                    "slug": "illiquid-market",
+                    "bestBid": null,
+                    "bestAsk": null,
+                    "description": "dropped"
+                }]
+            }]
+        });
+        let compact = crate::public_reads::compact_search_response(with_nulls);
+        let market = &compact["events"][0]["markets"][0];
+        assert_eq!(market.get("bestBid"), Some(&serde_json::Value::Null));
+        assert_eq!(market.get("bestAsk"), Some(&serde_json::Value::Null));
+        assert!(market.get("endDate").is_none());
+        assert!(market.get("description").is_none());
+
+        let missing_events = serde_json::json!({"error": "rate limited", "code": 429});
+        assert_eq!(
+            crate::public_reads::compact_search_response(missing_events.clone()),
+            missing_events
+        );
+
+        let non_array_events = serde_json::json!({"events": "unexpected"});
+        assert_eq!(
+            crate::public_reads::compact_search_response(non_array_events.clone()),
+            non_array_events
+        );
+    }
+
+    #[test]
     fn trade_quote_uses_live_best_ask_and_market_buy_rounding() {
         let snap = snapshot(Some(695_000), Some(690_000));
         let limit = choose_trade_limit(Side::Buy, 0, true, 700_000, 700_000, &snap).unwrap();
