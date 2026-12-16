@@ -8,7 +8,7 @@ petal::route_file!(spec: petal::http_read_spec(30_000), read: |ctx: &petal::Ctx|
         &format!("{}/public-search", crate::runtime_config::gamma_url()),
         &[("q", &query)],
     )) {
-        Ok(value) => petal::read_json_value(&value),
+        Ok(value) => petal::read_json_value(&crate::public_reads::compact_search_response(value)),
         Err(resp) => resp,
     }
 });
