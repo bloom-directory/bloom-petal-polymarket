@@ -103,7 +103,6 @@ fn declarable_effects<'a>(
 
 fn sign_prepared_items(
     ctx: &petal::Ctx,
-    wallet: &str,
     prepared: &[&PreparedSigning],
     operation_class: &str,
     effects: &petal::ClaimEffects,
@@ -141,7 +140,8 @@ fn sign_prepared_items(
         declarable_effects(operation_class, effects, &nothing),
         petal::ClaimNonce::Derived,
     )?;
-    let mut request = claim.batch_request(wallet, selector.clone());
+    let account = petal::wallet_account(ctx)?;
+    let mut request = claim.batch_request(&account, selector.clone());
     request.approval_hint = approval_hint;
     request.action = Some(prepared_bytes);
     match petal::sdk::sign_payload_batch(&request) {
@@ -334,14 +334,12 @@ pub fn verify_review_intent(key: &str, expected_hash: &str) -> Result<(), Dispat
 /// review whose hash it carries) so a retry declares the same.
 pub fn sign_prepared(
     ctx: &petal::Ctx,
-    wallet: &str,
     prepared: &PreparedSigning,
     effects: &petal::ClaimEffects,
     approval_key: &str,
 ) -> Result<Signature, DispatchResponse> {
     sign_prepared_items(
         ctx,
-        wallet,
         &[prepared],
         &prepared.intent,
         effects,
@@ -360,14 +358,12 @@ pub fn sign_prepared(
 /// class and signature count. Every rebuild must declare the same `effects`.
 pub fn sign_prepared_reusable(
     ctx: &petal::Ctx,
-    wallet: &str,
     prepared: &PreparedSigning,
     effects: &petal::ClaimEffects,
     approval_key: &str,
 ) -> Result<Signature, DispatchResponse> {
     sign_prepared_items(
         ctx,
-        wallet,
         &[prepared],
         &prepared.intent,
         effects,

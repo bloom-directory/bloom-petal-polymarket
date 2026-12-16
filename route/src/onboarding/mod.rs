@@ -121,7 +121,6 @@ pub fn begin_onboarding(
     // credentials. It moves no value and authorizes no spender.
     let signature = match sign_prepared_reusable(
         ctx,
-        wallet,
         &prepared,
         &petal::ClaimEffects::moves_nothing(),
         &approval_key,
