@@ -12,8 +12,9 @@ This package implements the Polymarket Petal at `petals/polymarket/...` using th
 - `route/src/` contains Polymarket-specific domain code used by those route
   controllers: HTTP/store/signing infrastructure, onboarding, funding, trading,
   venue preferences, order construction, EIP-712, wallet calls, and typed DTOs.
-- `scripts/build.sh` resolves the exact canonical builder revision and installs
-  the complete generated route tree only after every component succeeds.
+- `scripts/build.sh` builds through `scripts/petal.sh`, which runs the petal CLI
+  of the SDK commit `route/Cargo.lock` pins. The CLI installs the complete
+  generated route tree only after every component succeeds.
 
 Directory endpoints use
 `$index.rs`; `$list.rs` is intentionally unsupported because the Bloom Guest

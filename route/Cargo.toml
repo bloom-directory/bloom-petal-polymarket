@@ -6,10 +6,10 @@ publish = false
 [workspace]
 
 [workspace.dependencies]
-# The SDK release this Petal follows, and the only version it pins: the
-# scripts and workflows run the petal CLI of the same release. To upgrade,
-# change both tags, then run
+# The SDK release this Petal follows. The scripts and workflows run the petal
+# CLI of the same release. To upgrade, change both tags, run
 #   cargo update --manifest-path route/Cargo.toml -p bloom-petal-sdk -p bloom-petal-contract
+# then pin .github/workflows/release.yml to the commit the new tag names.
 petal = { package = "bloom-petal-sdk", git = "https://github.com/bloom-directory/petal", tag = "v0.2.0" }
 bloom-petal-contract = { git = "https://github.com/bloom-directory/petal", tag = "v0.2.0" }
 
