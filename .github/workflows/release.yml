@@ -17,7 +17,8 @@ jobs:
     # Keep this reference pinned to the full commit SHA that defines the
     # packaging and release contract: the SDK commit route/Cargo.toml pins.
     # The workflow builds and packages with the petal CLI of the SDK commit
-    # route/Cargo.lock pins, and CI fails while the two differ.
+    # route/Cargo.lock pins, and CI fails while the two differ. Do not set
+    # petal-tooling-ref: it would package with another CLI, and CI refuses it.
     uses: bloom-directory/petal/.github/workflows/release-petal.yml@f06f82cb1bd64e9e7764b2c76dc6fb6499ca30ae
     with:
       petal-name: polymarket

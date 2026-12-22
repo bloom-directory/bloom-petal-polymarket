@@ -109,41 +109,8 @@ fn sign_prepared_items(
     approval_key: &str,
     selector: petal::SignSelector,
 ) -> Result<Vec<Signature>, DispatchResponse> {
-    if prepared.is_empty() {
-        return Err(error(-3, "prepared signing batch is empty"));
-    }
-    let payloads = prepared
-        .iter()
-        .map(|item| {
-            Ok(petal::PayloadSignItem {
-                preimage: item.signing_preimage()?,
-                claimed_hash: item.hash()?.into(),
-            })
-        })
-        .collect::<Result<Vec<_>, DispatchResponse>>()?;
-    let prepared_bytes = serde_json::to_vec(prepared)
-        .map_err(|err| error(-4, format!("encode signing batch: {err}")))?;
-    let prepared_artifact_digest = approval_binding_digest(prepared, &selector)?;
     let selector_label = selector_label(&selector);
-    let approval_hint =
-        existing_approval_hint(approval_key, &prepared_artifact_digest, selector_label)?;
-    let sent_hint = approval_hint.is_some();
-    // The derived nonce depends only on the route, class and payloads, and the
-    // action is the persisted prepared record, so a retry presents the same
-    // claim and the owner's approval still matches it.
-    let nothing = petal::ClaimEffects::moves_nothing();
-    let claim = petal::petal_use_claim(
-        ctx,
-        operation_class,
-        SUITE,
-        &payloads,
-        declarable_effects(operation_class, effects, &nothing),
-        petal::ClaimNonce::Derived,
-    )?;
-    let account = petal::wallet_account(ctx)?;
-    let mut request = claim.batch_request(&account, selector.clone());
-    request.approval_hint = approval_hint;
-    request.action = Some(prepared_bytes);
+    let request = batch_sign_request(ctx, prepared, operation_class, effects, selector.clone())?;
     match petal::sdk::sign_payload_batch(&request) {
         Ok(SignBatchOutcome::Signatures(signatures)) if signatures.len() == prepared.len() => {
             // alloy checks the length and recovery byte; only signatures that
@@ -182,7 +149,6 @@ fn sign_prepared_items(
                 "action_id": action_id,
                 "status_path": format!("/petal-signing-requests/{action_id}.json"),
                 "expires_ms": expires_ms,
-                "prepared_artifact_digest": prepared_artifact_digest,
                 "retry_state": "approval_required",
                 "next": "Check status_path for the owner approval link and status, then retry the exact write.",
                 "operation": "signing_batch",
@@ -200,24 +166,53 @@ fn sign_prepared_items(
                 response => Err(response),
             }
         }
-        Err(SdkError::Host(HostStatus::Denied)) if sent_hint => {
-            // The host keeps its own authorization state keyed by the request
-            // identity; the stored hint is advisory. A hint the host rejects
-            // (for example the policy-eligibility action recorded on first
-            // use) would otherwise be resent on every retry, so retire it and
-            // let the retry go without one.
-            match petal::sdk::store_del(approval_key) {
-                Ok(()) | Err(SdkError::Host(HostStatus::NotFound)) => {}
-                Err(err) => return Err(sdk_error(err)),
-            }
-            Err(error(
-                -3,
-                "host rejected the stored approval hint; it was retired, retry the exact write",
-            ))
-        }
         Err(SdkError::Host(HostStatus::Denied)) => Err(signing_denied(&selector)),
         Err(err) => Err(sdk_error_with_context("sign prepared batch", err)),
     }
+}
+
+/// The batch request Bloom signs for `prepared`.
+fn batch_sign_request(
+    ctx: &petal::Ctx,
+    prepared: &[&PreparedSigning],
+    operation_class: &str,
+    effects: &petal::ClaimEffects,
+    selector: petal::SignSelector,
+) -> Result<petal::PayloadBatchSignRequest, DispatchResponse> {
+    if prepared.is_empty() {
+        return Err(error(-3, "prepared signing batch is empty"));
+    }
+    let payloads = prepared
+        .iter()
+        .map(|item| {
+            Ok(petal::PayloadSignItem {
+                preimage: item.signing_preimage()?,
+                claimed_hash: item.hash()?.into(),
+            })
+        })
+        .collect::<Result<Vec<_>, DispatchResponse>>()?;
+    let prepared_bytes = serde_json::to_vec(prepared)
+        .map_err(|err| error(-4, format!("encode signing batch: {err}")))?;
+    // The derived nonce depends only on the route, class and payloads, and the
+    // action is the persisted prepared record, so a retry presents the same
+    // claim and the owner's approval still matches it.
+    let nothing = petal::ClaimEffects::moves_nothing();
+    let claim = petal::petal_use_claim(
+        ctx,
+        operation_class,
+        SUITE,
+        &payloads,
+        declarable_effects(operation_class, effects, &nothing),
+        petal::ClaimNonce::Derived,
+    )?;
+    let account = petal::wallet_account(ctx)?;
+    // No approval hint: for either selector Bloom derives the request id
+    // itself, finds the approval by it, and refuses a hint that differs. A
+    // stored action id can differ, after a package upgrade or when it named a
+    // wallet policy update, so sending one would block every retry.
+    let mut request = claim.batch_request(&account, selector);
+    request.action = Some(prepared_bytes);
+    Ok(request)
 }
 
 /// Refusals the agent must read go out as -3: Bloom drops the message of -2.
@@ -249,7 +244,6 @@ fn selector_label(selector: &petal::SignSelector) -> &'static str {
 struct ApprovalArtifact {
     action_id: String,
     expires_ms: u64,
-    prepared_artifact_digest: String,
     retry_state: String,
     operation: String,
     /// Absent on artifacts written before the selector was recorded; those
@@ -375,64 +369,51 @@ pub fn sign_prepared_reusable(
     .ok_or_else(|| error(-4, "payload batch returned no signature"))
 }
 
-/// Identity a stored approval artifact must match before its action is reused.
-/// Exact approvals bind the full prepared payloads. Reusable approvals bind only
-/// the fields that stay stable when the payload is rebuilt.
-fn approval_binding_digest(
-    prepared: &[&PreparedSigning],
-    selector: &petal::SignSelector,
-) -> Result<String, DispatchResponse> {
-    let bytes = match selector {
-        petal::SignSelector::Exact => serde_json::to_vec(prepared),
-        petal::SignSelector::Reusable => serde_json::to_vec(&serde_json::json!({
-            "selector": "reusable",
-            "items": prepared
-                .iter()
-                .map(|item| serde_json::json!({
-                    "operation": item.operation,
-                    "intent": item.intent,
-                    "owner": item.owner,
-                }))
-                .collect::<Vec<_>>(),
-        })),
-    }
-    .map_err(|err| error(-4, format!("encode approval binding: {err}")))?;
-    Ok(blake3_hex(&bytes))
-}
-
-/// Return the pending approval action for this exact operation, if the stored
-/// artifact still describes it. The artifact is a Petal-local hint: the host
-/// independently checks it against its own authorization state, so a stale
-/// or mismatched artifact is retired here and a fresh request is made rather
-/// than leaving the route stuck on an artifact the owner cannot clear.
-fn existing_approval_hint(
-    key: &str,
-    prepared_artifact_digest: &str,
-    selector_label: &str,
-) -> Result<Option<String>, DispatchResponse> {
-    let bytes = match petal::sdk::store_get(key, MAX_STORE_BYTES) {
-        Ok(bytes) => bytes,
-        Err(SdkError::Host(HostStatus::NotFound)) => return Ok(None),
-        Err(error) => return Err(sdk_error(error)),
-    };
-    let matches = serde_json::from_slice::<ApprovalArtifact>(&bytes)
-        .ok()
-        .filter(|existing| {
-            existing.prepared_artifact_digest == prepared_artifact_digest
-                && existing.selector_label() == selector_label
-        });
-    let Some(existing) = matches else {
-        match petal::sdk::store_del(key) {
-            Ok(()) | Err(SdkError::Host(HostStatus::NotFound)) => {}
-            Err(error) => return Err(sdk_error(error)),
-        }
-        return Ok(None);
-    };
-    Ok((existing.expires_ms > now_millis() as u64).then_some(existing.action_id))
-}
-
 #[cfg(test)]
 mod tests {
+    struct Onboard;
+    impl petal::RouteIdentity for Onboard {
+        const PATH: &'static str = "onboard/[wallet]/[index]";
+        const CANONICAL_PATH: &'static str = "onboard/[wallet]/[index]";
+        const PARAMS: &'static [(&'static str, usize)] = &[("wallet", 1), ("index", 2)];
+    }
+
+    /// Bloom finds the owner approval by the request id it derives and refuses
+    /// a hint that differs, as a stored action id would after a package
+    /// upgrade. So under either selector a retry names no hint and rebuilds
+    /// the request the owner approved.
+    #[test]
+    fn a_retry_names_no_approval_hint() {
+        let ctx = petal::testing::RouteCtx::new("onboard/main/0")
+            .account("main", 0)
+            .bind::<Onboard>();
+        let preimage = b"clob auth".to_vec();
+        let prepared = super::PreparedSigning::new(
+            "clob_auth",
+            "polymarket.clob_auth.v1",
+            alloy::primitives::Address::ZERO,
+            preimage.clone(),
+            alloy::primitives::keccak256(&preimage),
+            serde_json::json!({}),
+        );
+        let effects = petal::ClaimEffects::moves_nothing();
+        for selector in [petal::SignSelector::Exact, petal::SignSelector::Reusable] {
+            let build = || {
+                super::batch_sign_request(
+                    &ctx,
+                    &[&prepared],
+                    &prepared.intent,
+                    &effects,
+                    selector.clone(),
+                )
+                .unwrap()
+            };
+            let first = build();
+            assert_eq!(first.approval_hint, None);
+            assert_eq!(first, build());
+        }
+    }
+
     /// Every class this Petal signs under is one Broker rebuilds, so a claim
     /// that declared value would be refused outright rather than merely
     /// unreviewed. If a class is ever added off that list, its effects must
@@ -541,63 +522,5 @@ mod tests {
             unreachable!()
         };
         assert!(message.contains("wait up to 5 minutes"));
-    }
-
-    fn clob_auth_at(timestamp: u64) -> PreparedSigning {
-        let signing_preimage = timestamp.to_be_bytes().to_vec();
-        PreparedSigning::new(
-            "clob_auth",
-            "polymarket.clob_auth.v1",
-            Address::ZERO,
-            signing_preimage.clone(),
-            alloy::primitives::keccak256(&signing_preimage),
-            serde_json::json!({"timestamp": timestamp}),
-        )
-    }
-
-    #[test]
-    fn exact_approval_binding_changes_with_rebuilt_payload() {
-        let first = clob_auth_at(1_000);
-        let rebuilt = clob_auth_at(1_300);
-        assert_ne!(
-            approval_binding_digest(&[&first], &petal::SignSelector::Exact).unwrap(),
-            approval_binding_digest(&[&rebuilt], &petal::SignSelector::Exact).unwrap()
-        );
-    }
-
-    #[test]
-    fn reusable_approval_binding_survives_rebuilt_payload() {
-        let first = clob_auth_at(1_000);
-        let rebuilt = clob_auth_at(1_300);
-        assert_eq!(
-            approval_binding_digest(&[&first], &petal::SignSelector::Reusable).unwrap(),
-            approval_binding_digest(&[&rebuilt], &petal::SignSelector::Reusable).unwrap()
-        );
-        assert_ne!(
-            approval_binding_digest(&[&first], &petal::SignSelector::Reusable).unwrap(),
-            approval_binding_digest(&[&first], &petal::SignSelector::Exact).unwrap()
-        );
-    }
-
-    /// The Petal-local hint distinguishes operation and owner so a pending
-    /// CLOB-auth artifact is never presented as the hint for another prepared
-    /// operation. This is advisory only: the Broker's reusable approval scope
-    /// is keyed on a versioned class distinct from exact wallet permissions.
-    #[test]
-    fn reusable_approval_hint_distinguishes_operation_and_owner() {
-        let clob = clob_auth_at(1_000);
-        let mut other_owner = clob.clone();
-        other_owner.owner = "0x0000000000000000000000000000000000000001".into();
-        let mut other_operation = clob.clone();
-        other_operation.operation = "onboard_approvals".into();
-        let mut old_profile = clob.clone();
-        old_profile.intent = "polymarket.onboard".into();
-        let base = approval_binding_digest(&[&clob], &petal::SignSelector::Reusable).unwrap();
-        for changed in [other_owner, other_operation, old_profile] {
-            assert_ne!(
-                base,
-                approval_binding_digest(&[&changed], &petal::SignSelector::Reusable).unwrap()
-            );
-        }
     }
 }

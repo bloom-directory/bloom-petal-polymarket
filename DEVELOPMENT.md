@@ -150,7 +150,8 @@ SHA of the SDK release `route/Cargo.toml` pins. The workflow builds and
 packages with the CLI of the SDK commit `route/Cargo.lock` pins, so the workflow
 implementation and the CLI that creates the package come from one reviewed
 revision. CI fails when the commit in `release.yml` differs from the one
-`route/Cargo.lock` pins.
+`route/Cargo.lock` pins, or when `release.yml` sets a `petal-tooling-ref`,
+which would package with another CLI.
 
 Release tags use Semantic Versioning with a `v` prefix. The first release that
 publishes an installable archive is `v0.1.3`; the existing `v0.1.0` through
