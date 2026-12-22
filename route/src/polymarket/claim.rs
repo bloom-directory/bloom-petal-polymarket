@@ -630,7 +630,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(ClaimEffects::from_claim_jcs(claim.jcs()).unwrap(), effects);
-        let request = claim.batch_request("main", petal::SignSelector::Exact);
+        let account = petal::testing::wallet_account("main", 0);
+        let request = claim.batch_request(&account, petal::SignSelector::Exact);
+        assert_eq!(request.wallet, "main");
         assert_eq!(request.operation_class, "polymarket.order.poly1271");
         assert_eq!(
             request.signature_algorithm,

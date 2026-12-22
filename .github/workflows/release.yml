@@ -15,13 +15,13 @@ concurrency:
 jobs:
   release:
     # Keep this reference pinned to the full commit SHA that defines the
-    # packaging and release contract; do not replace it with a branch or tag.
-    uses: bloom-directory/petal/.github/workflows/release-petal.yml@4fefa736df67fa1ee51aeaa0c749d2f11414257d
+    # packaging and release contract: the SDK commit route/Cargo.toml pins.
+    # The workflow builds and packages with the petal CLI of the SDK commit
+    # route/Cargo.lock pins, and CI fails while the two differ. Do not set
+    # petal-tooling-ref: it would package with another CLI, and CI refuses it.
+    uses: bloom-directory/petal/.github/workflows/release-petal.yml@f06f82cb1bd64e9e7764b2c76dc6fb6499ca30ae
     with:
       petal-name: polymarket
-      # This independently pins the canonical CLI used to build and package the
-      # release to the same reviewed tooling commit as `uses:`.
-      petal-tooling-ref: "4fefa736df67fa1ee51aeaa0c749d2f11414257d"
       build-command: scripts/build.sh
       package-root: .
       expected-route-count: 109

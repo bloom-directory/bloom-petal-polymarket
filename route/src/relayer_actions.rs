@@ -307,7 +307,7 @@ fn execute(
         Err(resp) => return resp,
     };
     // alloy's `Signature` renders v as 27/28, the form the relayer expects.
-    let signature = match sign_prepared(ctx, wallet, &prepared, &effects, &approval_key) {
+    let signature = match sign_prepared(ctx, &prepared, &effects, &approval_key) {
         Ok(signature) => signature.to_string(),
         Err(resp) => return resp,
     };

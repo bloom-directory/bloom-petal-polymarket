@@ -5,15 +5,17 @@ This package implements the Polymarket Petal at `petals/polymarket/...` using th
 
 ## Layout
 
-- `petal-build.toml` pins the canonical Bloom Petal SDK and configures the
-  canonical route builder.
+- `route/Cargo.toml` pins the canonical Bloom Petal SDK to the commit a release
+  tag names, and
+  `petal-build.toml` configures the canonical route builder.
 - `route/files/` contains the route controllers. Each `*.rs` file maps to one
   Bloom route component and is compiled by the canonical `petal` CLI.
 - `route/src/` contains Polymarket-specific domain code used by those route
   controllers: HTTP/store/signing infrastructure, onboarding, funding, trading,
   venue preferences, order construction, EIP-712, wallet calls, and typed DTOs.
-- `scripts/build.sh` resolves the exact canonical builder revision and installs
-  the complete generated route tree only after every component succeeds.
+- `scripts/build.sh` builds through `scripts/petal.sh`, which runs the petal CLI
+  of the SDK commit `route/Cargo.lock` pins. The CLI installs the complete
+  generated route tree only after every component succeeds.
 
 Directory endpoints use
 `$index.rs`; `$list.rs` is intentionally unsupported because the Bloom Guest
@@ -75,8 +77,10 @@ commands before opening or updating a PR.
 ## Code rules
 
 - Stay on `bloom:route@0.1.0`; do not add legacy or compat route artifacts.
-- Take the WIT, SDK, and builder from `bloom-directory/petal` at the revision
-  pinned in `route/Cargo.toml` and `petal-build.toml`. Do not copy them here.
+- Take the WIT, SDK, and builder from `bloom-directory/petal` at the release
+  commit pinned in `route/Cargo.toml`; `scripts/petal.sh` runs the CLI of the
+  commit `route/Cargo.lock` records for it. Pin a commit, not a tag: a tag
+  could move. Do not copy them here.
 - Do not commit `.wasm` files, `target/`, or generated `petal/polymarket/`
   output.
 
@@ -141,10 +145,13 @@ commands before opening or updating a PR.
 Installable Petal archives are built and published by the reusable release
 workflow in [`bloom-directory/petal`](https://github.com/bloom-directory/petal).
 This repository owns only the thin tag-triggered caller in
-`.github/workflows/release.yml`; it must pin that workflow to a full commit SHA.
-The caller also passes that exact commit as `petal-tooling-ref`, so the workflow
+`.github/workflows/release.yml`; it must pin that workflow to the full commit
+SHA of the SDK release `route/Cargo.toml` pins. The workflow builds and
+packages with the CLI of the SDK commit `route/Cargo.lock` pins, so the workflow
 implementation and the CLI that creates the package come from one reviewed
-revision.
+revision. CI fails when the commit in `release.yml` differs from the one
+`route/Cargo.lock` pins, or when `release.yml` sets a `petal-tooling-ref`,
+which would package with another CLI.
 
 Release tags use Semantic Versioning with a `v` prefix. The first release that
 publishes an installable archive is `v0.1.3`; the existing `v0.1.0` through
